@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Spacetime Fabric Simulator</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #010103; font-family: 'Inter', sans-serif; color: white; }
+        canvas { display: block; }
+        
+        /* Top Mode Selector */
+        .mode-selector {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-100px);
+            background: rgba(8, 8, 16, 0.95);
+            backdrop-filter: blur(20px);
+            padding: 10px 20px;
+            border-radius: 30px;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            z-index: 1000;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+            transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.3s ease;
+            opacity: 0;
+            pointer-events: none;
+        }
+        .mode-selector.visible { transform: translateX(-50%) translateY(0); opacity: 1; pointer-events: auto; }
+        .mode-btn { background: none; border: none; color: #6366f1; font-size: 24px; cursor: pointer; padding: 0 12px; transition: all 0.2s; line-height: 1; }
+        .mode-btn:hover { transform: scale(1.3); color: #818cf8; }
+        .mode-label { font-size: 14px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.15em; width: 140px; text-align: center; color: #f1f5f9; }
+
+        /* Spacetime Topology Selector (Top Right) */
+        .spacetime-selector {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            z-index: 1001;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+        }
+        .st-toggle {
+            width: 48px;
+            height: 48px;
+            background: rgba(8, 8, 16, 0.9);
+            backdrop-filter: blur(20px);
+            border-radius: 50%;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 24px;
+            color: #6366f1;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        }
+        .st-toggle:hover { transform: scale(1.1); border-color: #818cf8; color: white; }
+        .st-toggle.active { transform: rotate(45deg); border-color: #f43f5e; color: #f43f5e; }
+
+        .st-menu {
+            margin-top: 12px;
+            background: rgba(8, 8, 16, 0.95);
+            backdrop-filter: blur(20px);
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            width: 220px;
+            padding: 12px;
+            display: none;
+            flex-direction: column;
+            gap: 8px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+            transform-origin: top right;
+            animation: menuFade 0.2s ease-out;
+        }
+        @keyframes menuFade { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+        .st-menu.visible { display: flex; }
+        .st-option {
+            padding: 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 600;
+            transition: all 0.2s;
+            border: 1px solid transparent;
+            text-align: left;
+        }
+        .st-option:hover { background: rgba(255, 255, 255, 0.05); }
+        .st-option.active { background: rgba(99, 102, 241, 0.15); border-color: rgba(99, 102, 241, 0.3); color: #a5b4fc; }
+
+        .ui-panel {
+            position: absolute;
+            top: 100px;
+            left: 20px;
+            background: rgba(8, 8, 16, 0.92);
+            backdrop-filter: blur(24px);
+            padding: 24px;
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            width: 320px;
+            user-select: none;
+            z-index: 100;
+            transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 15px 50px rgba(0,0,0,0.8);
+            max-height: calc(100vh - 140px);
+            overflow-y: auto;
+        }
+        .ui-panel.collapsed { transform: translateX(-340px); }
+        .collapse-toggle {
+            position: absolute;
+            right: -40px;
+            top: 0;
+            width: 40px;
+            height: 40px;
+            background: rgba(8, 8, 16, 0.92);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-left: none;
+            border-radius: 0 8px 8px 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            color: #64748b;
+        }
+
+        .btn {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            color: #cbd5e1;
+            padding: 12px;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 10px;
+            width: 100%;
+            font-size: 14px;
+        }
+        .btn:hover { background: rgba(255, 255, 255, 0.1); }
+        .btn.active { border-color: #6366f1; background: rgba(99, 102, 241, 0.2); color: #a5b4fc; }
+        
+        .toggle-btn {
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            padding: 12px;
+            border-radius: 10px;
+            font-size: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            width: 100%;
+            margin-bottom: 10px;
+            cursor: pointer;
+        }
+        .toggle-btn.on { border-color: #10b981; color: #34d399; }
+        .toggle-btn .indicator { width: 10px; height: 10px; border-radius: 50%; background: #334155; transition: all 0.3s; }
+        .toggle-btn.on .indicator { background: #10b981; box-shadow: 0 0 10px #10b981; }
+
+        .slider-container { background: rgba(15, 23, 42, 0.4); padding: 14px; border-radius: 10px; margin-bottom: 10px; }
+        input[type=range] { width: 100%; cursor: pointer; accent-color: #6366f1; }
+
+        .label { font-size: 10px; color: #475569; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.2em; font-weight: 800; }
+        .hint { font-size: 11px; color: #475569; margin-top: 24px; line-height: 1.6; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 20px; }
+    </style>
+</head>
+<body>
+
+    <div class="mode-selector" id="mode-selector">
+        <button class="mode-btn" onclick="cycleMode(-1)">❮</button>
+        <span class="mode-label" id="mode-display">Editing</span>
+        <button class="mode-btn" onclick="cycleMode(1)">❯</button>
+    </div>
+
+    <div class="spacetime-selector">
+        <div class="st-toggle" id="st-toggle" onclick="toggleSTMenu()">+</div>
+        <div class="st-menu" id="st-menu">
+            <div class="label px-2">Spacetime Metric</div>
+            <div class="st-option active" id="st-opt-standard" onclick="setSpacetime('standard')">
+                <div class="font-bold">Standard Metric</div>
+                <div class="opacity-50 text-[10px]">Classical gravitation.</div>
+            </div>
+            <div class="st-option" id="st-opt-repulsive" onclick="setSpacetime('repulsive')">
+                <div class="font-bold">Repulsive Topology</div>
+                <div class="opacity-50 text-[10px]">Unlocks White Holes.</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="ui-panel" id="sidebar">
+        <div class="collapse-toggle" onclick="toggleSidebar()">
+            <span id="collapse-icon">◀</span>
+        </div>
+
+        <h1 class="text-2xl font-black mb-6 tracking-tight bg-clip-text text-transparent bg-gradient-to-br from-blue-400 via-indigo-400 to-purple-500">
+            Spacetime
+        </h1>
+        
+        <div class="label">Simulation Laws</div>
+        <div class="toggle-btn" id="time-flow-toggle" onclick="toggleTimeFlow()">
+            <span>Freeze Time</span>
+            <div class="indicator"></div>
+        </div>
+        <div class="toggle-btn" id="hawking-toggle" onclick="toggleHawking()">
+            <span>Hawking Radiation</span>
+            <div class="indicator"></div>
+        </div>
+
+        <div id="view-mode-tools" class="hidden">
+            <div class="label mt-6">Observation Tools</div>
+            <div class="toggle-btn" id="force-tool-toggle" onclick="toggleForceTool()">
+                <span>Force Launch Tool</span>
+                <div class="indicator"></div>
+            </div>
+        </div>
+
+        <div id="edit-mode-tools">
+            <div class="label mt-6">Placement Settings</div>
+            <div class="toggle-btn" id="anchor-toggle" onclick="toggleAnchor()">
+                <span>Anchor Placement</span>
+                <div class="indicator"></div>
+            </div>
+            
+            <div id="bh-pull-container" class="hidden slider-container">
+                <div class="flex justify-between text-[10px] mb-2 uppercase font-bold text-indigo-400">
+                    <span id="pull-label">Singularity Pull</span>
+                    <span id="bh-pull-val">60</span>
+                </div>
+                <input type="range" min="20" max="200" value="60" id="bh-pull-slider" oninput="updateBHMass(this.value)">
+            </div>
+        </div>
+
+        <div class="label mt-6">Celestial Object</div>
+        <button class="btn active" id="btn-planet" onclick="setObjectType('planet')">
+            <span class="text-lg">🌍</span>
+            <div class="text-left">
+                <div class="font-bold">Planet</div>
+                <div class="text-[10px] opacity-50">Low mass attractor</div>
+            </div>
+        </button>
+        <button class="btn" id="btn-star" onclick="setObjectType('star')">
+            <span class="text-lg">☀️</span>
+            <div class="text-left">
+                <div class="font-bold">Star</div>
+                <div class="text-[10px] opacity-50">Can go Supernova</div>
+            </div>
+        </button>
+        <button class="btn" id="btn-blackhole" onclick="setObjectType('blackhole')">
+            <span class="text-lg" id="singularity-icon">🕳️</span>
+            <div class="text-left">
+                <div class="font-bold" id="singularity-name">Singularity</div>
+                <div class="text-[10px] opacity-50" id="singularity-desc">Extreme curvature</div>
+            </div>
+        </button>
+
+        <div class="label mt-6">Actions</div>
+        <button class="btn !justify-center" onclick="clearObjects()">
+            <span>🗑️</span> Reset Simulation
+        </button>
+
+        <div class="hint">
+            <b>Freeze Time:</b> Pause all physics calculations.<br>
+            <b>Radiation:</b> Singularities lose mass over time.
+        </div>
+    </div>
+
+    <script>
+        let scene, camera, renderer, grid, originalVertices;
+        let objects = [];
+        let grbs = [];
+        let supernovas = [];
+        let activeRipples = [];
+        let mouse = new THREE.Vector2();
+        let currentObjectType = 'planet';
+        let isDraggingView = false;
+        
+        let modes = ['Editing', 'Observation'];
+        let currentModeIndex = 0;
+        let spacetimeMetric = 'standard';
+
+        let isTimePaused = false;
+        let hawkingEnabled = false;
+        let isAnchoredOnPlacement = false;
+        let isForceToolActive = false;
+        
+        let selectedObjectForForce = null;
+        let forceArrow = null;
+
+        const G_CONSTANT = 0.12;
+        const SOFTENING = 5.0;
+        const BOUNCE_DAMPING = 0.6;
+        const GRID_SIZE = 400; 
+        const GRID_DIVISIONS = 80;
+        const STAR_SUPERNOVA_LIMIT = 120;
+        const HAWKING_RATE = 0.005;
+
+        let theta = 45, phi = 45, rad = 500;
+
+        const objectTypes = {
+            planet: { type: 'matter', mass: 4, radius: 1.5, color: 0x60a5fa },
+            star: { type: 'matter', mass: 20, radius: 4.5, color: 0xfde047 },
+            blackhole: { type: 'singularity', mass: 60, radius: 2.2, color: 0x000000 },
+            whitehole: { type: 'whitehole', mass: 60, radius: 2.2, color: 0xffffff },
+            pulsar: { type: 'singularity', mass: 80, radius: 1.0, color: 0x60a5fa } 
+        };
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x010102);
+            camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 1, 6000);
+            camera.position.set(350, 300, 350);
+            camera.lookAt(0, 0, 0);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            document.body.appendChild(renderer.domElement);
+
+            scene.add(new THREE.AmbientLight(0xffffff, 0.25));
+            const pLight = new THREE.PointLight(0xffffff, 0.6, 1500);
+            pLight.position.set(0, 500, 0);
+            scene.add(pLight);
+
+            createStars();
+            const geo = new THREE.PlaneGeometry(GRID_SIZE, GRID_SIZE, GRID_DIVISIONS, GRID_DIVISIONS);
+            geo.rotateX(-Math.PI / 2);
+            const mat = new THREE.MeshBasicMaterial({ color: 0x312e81, wireframe: true, transparent: true, opacity: 0.12 });
+            grid = new THREE.Mesh(geo, mat);
+            scene.add(grid);
+            originalVertices = new Float32Array(grid.geometry.attributes.position.array);
+
+            forceArrow = new THREE.ArrowHelper(new THREE.Vector3(1,0,0), new THREE.Vector3(0,0,0), 10, 0xff0000, 5, 2);
+            forceArrow.visible = false;
+            scene.add(forceArrow);
+
+            window.addEventListener('resize', onResize);
+            window.addEventListener('mousemove', handleMouseMove);
+            window.addEventListener('mousedown', handleMouseDown);
+            window.addEventListener('mouseup', handleMouseUp);
+            window.addEventListener('contextmenu', e => e.preventDefault());
+            window.addEventListener('wheel', e => {
+                if (e.target.closest('.ui-panel') || e.target.closest('.st-menu')) return;
+                rad = Math.max(80, Math.min(2000, rad + e.deltaY * 0.6));
+            }, { passive: true });
+
+            animate();
+        }
+
+        function toggleSTMenu() {
+            const menu = document.getElementById('st-menu');
+            const toggle = document.getElementById('st-toggle');
+            menu.classList.toggle('visible');
+            toggle.classList.toggle('active');
+        }
+
+        function setSpacetime(type) {
+            spacetimeMetric = type;
+            document.querySelectorAll('.st-option').forEach(opt => opt.classList.remove('active'));
+            document.getElementById(`st-opt-${type}`).classList.add('active');
+            
+            const nameEl = document.getElementById('singularity-name');
+            const descEl = document.getElementById('singularity-desc');
+            const iconEl = document.getElementById('singularity-icon');
+            const pullLabel = document.getElementById('pull-label');
+
+            if (type === 'repulsive') {
+                nameEl.innerText = "White Hole";
+                descEl.innerText = "Repulsive curvature";
+                iconEl.innerText = "⚪";
+                pullLabel.innerText = "Ejection Power";
+                if (currentObjectType === 'blackhole') currentObjectType = 'whitehole';
+            } else {
+                nameEl.innerText = "Singularity";
+                descEl.innerText = "Extreme curvature";
+                iconEl.innerText = "🕳️";
+                pullLabel.innerText = "Singularity Pull";
+                if (currentObjectType === 'whitehole') currentObjectType = 'blackhole';
+            }
+            toggleSTMenu();
+        }
+
+        function cycleMode(dir) {
+            currentModeIndex = (currentModeIndex + dir + modes.length) % modes.length;
+            const mode = modes[currentModeIndex];
+            document.getElementById('mode-display').innerText = mode;
+            const isObservation = (mode === 'Observation');
+            document.getElementById('view-mode-tools').classList.toggle('hidden', !isObservation);
+            document.getElementById('edit-mode-tools').classList.toggle('hidden', isObservation);
+            if (!isObservation) {
+                isForceToolActive = false;
+                document.getElementById('force-tool-toggle').classList.remove('on');
+                forceArrow.visible = false;
+                selectedObjectForForce = null;
+            }
+        }
+
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            const icon = document.getElementById('collapse-icon');
+            sidebar.classList.toggle('collapsed');
+            icon.innerText = sidebar.classList.contains('collapsed') ? '▶' : '◀';
+        }
+
+        function toggleTimeFlow() { isTimePaused = !isTimePaused; document.getElementById('time-flow-toggle').classList.toggle('on', isTimePaused); }
+        function toggleHawking() { hawkingEnabled = !hawkingEnabled; document.getElementById('hawking-toggle').classList.toggle('on', hawkingEnabled); }
+        function toggleForceTool() { isForceToolActive = !isForceToolActive; document.getElementById('force-tool-toggle').classList.toggle('on', isForceToolActive); if (!isForceToolActive) forceArrow.visible = false; }
+        function toggleAnchor() { isAnchoredOnPlacement = !isAnchoredOnPlacement; document.getElementById('anchor-toggle').classList.toggle('on', isAnchoredOnPlacement); }
+
+        function updateBHMass(val) {
+            const mass = parseFloat(val);
+            objectTypes.blackhole.mass = mass;
+            objectTypes.whitehole.mass = mass;
+            objectTypes.blackhole.radius = Math.pow(mass, 1/3) * 0.6;
+            objectTypes.whitehole.radius = Math.pow(mass, 1/3) * 0.6;
+            document.getElementById('bh-pull-val').innerText = val;
+        }
+
+        function setObjectType(t) { 
+            currentObjectType = t; 
+            document.querySelectorAll('.btn').forEach(b => b.classList.remove('active')); 
+            document.getElementById(`btn-${t === 'whitehole' ? 'blackhole' : t}`).classList.add('active'); 
+            const isSingular = (t === 'blackhole' || t === 'whitehole');
+            document.getElementById('bh-pull-container').classList.toggle('hidden', !isSingular);
+        }
+
+        function handleMouseDown(e) {
+            if (e.target.closest('.ui-panel') || e.target.closest('.mode-selector') || e.target.closest('.spacetime-selector')) return;
+            if (e.button === 2) { isDraggingView = true; return; }
+            if (e.button === 0) {
+                if (modes[currentModeIndex] === 'Observation') {
+                    if (isForceToolActive) {
+                        const ray = new THREE.Raycaster();
+                        ray.setFromCamera(mouse, camera);
+                        const intersects = ray.intersectObjects(objects.map(o => o.mesh.type === 'Group' ? o.mesh.children[0] : o.mesh));
+                        if (intersects.length > 0) {
+                            const hitMesh = intersects[0].object;
+                            selectedObjectForForce = objects.find(o => o.mesh === hitMesh || o.mesh.children?.includes(hitMesh));
+                        }
+                    }
+                } else { dropObject(); }
+            }
+        }
+
+        function handleMouseMove(e) {
+            mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+            const selector = document.getElementById('mode-selector');
+            if (e.clientY < 100) selector.classList.add('visible');
+            else selector.classList.remove('visible');
+            if (isDraggingView) { theta -= e.movementX * 0.3; phi = Math.max(5, Math.min(85, phi + e.movementY * 0.3)); }
+            if (selectedObjectForForce) {
+                const ray = new THREE.Raycaster();
+                ray.setFromCamera(mouse, camera);
+                const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -selectedObjectForForce.mesh.position.y);
+                const point = new THREE.Vector3();
+                if (ray.ray.intersectPlane(plane, point)) {
+                    const dir = new THREE.Vector3().subVectors(point, selectedObjectForForce.pos);
+                    const length = dir.length();
+                    if (length > 1 && !selectedObjectForForce.isAnchored) {
+                        forceArrow.visible = true;
+                        forceArrow.position.copy(selectedObjectForForce.pos);
+                        forceArrow.setDirection(dir.normalize());
+                        forceArrow.setLength(length, 5, 2);
+                    } else forceArrow.visible = false;
+                }
+            }
+        }
+
+        function handleMouseUp(e) {
+            if (e.button === 2) isDraggingView = false;
+            if (e.button === 0 && selectedObjectForForce) {
+                if (!selectedObjectForForce.isAnchored) {
+                    const ray = new THREE.Raycaster();
+                    ray.setFromCamera(mouse, camera);
+                    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -selectedObjectForForce.mesh.position.y);
+                    const point = new THREE.Vector3();
+                    if (ray.ray.intersectPlane(plane, point)) {
+                        const forceVec = new THREE.Vector3().subVectors(point, selectedObjectForForce.pos);
+                        selectedObjectForForce.velocity.add(forceVec.multiplyScalar(0.05));
+                    }
+                }
+                forceArrow.visible = false;
+                selectedObjectForForce = null;
+            }
+        }
+
+        function createStars() {
+            const starGeo = new THREE.BufferGeometry();
+            const count = 10000;
+            const pos = new Float32Array(count * 3);
+            for(let i=0; i<count*3; i++) pos[i] = (Math.random() - 0.5) * 5000;
+            starGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+            scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.9, transparent: true, opacity: 0.7 })));
+        }
+
+        function clearObjects() {
+            objects.forEach(o => { scene.remove(o.mesh); o.mesh.traverse(c => { if(c.geometry) c.geometry.dispose(); if(c.material) c.material.dispose(); }); });
+            grbs.forEach(g => scene.remove(g.mesh));
+            supernovas.forEach(s => scene.remove(s.mesh));
+            objects = []; grbs = []; supernovas = []; activeRipples = []; resetFabric();
+        }
+
+        function resetFabric() {
+            grid.geometry.attributes.position.array.set(originalVertices);
+            grid.geometry.attributes.position.needsUpdate = true;
+        }
+
+        function spawnSupernova(pos, mass) {
+            const count = 1200;
+            const geo = new THREE.BufferGeometry();
+            const positions = new Float32Array(count * 3);
+            const velocities = new Float32Array(count * 3);
+            const colors = new Float32Array(count * 3);
+            const nebulaColors = [new THREE.Color(0x00ffff), new THREE.Color(0xff8c00), new THREE.Color(0xff0000)];
+            for(let i=0; i<count; i++) {
+                positions[i*3] = pos.x; positions[i*3+1] = 0; positions[i*3+2] = pos.z;
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 0.5 + Math.random() * 2.5;
+                velocities[i*3] = Math.cos(angle) * speed;
+                velocities[i*3+1] = (Math.random() - 0.5) * 2;
+                velocities[i*3+2] = Math.sin(angle) * speed;
+                const c = nebulaColors[Math.floor(Math.random() * nebulaColors.length)];
+                colors[i*3] = c.r; colors[i*3+1] = c.g; colors[i*3+2] = c.b;
+            }
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+            const mat = new THREE.PointsMaterial({ size: 2.2, vertexColors: true, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending });
+            const points = new THREE.Points(geo, mat);
+            scene.add(points);
+            supernovas.push({ mesh: points, velocities, life: 1.0, pos: pos.clone(), mass });
+        }
+
+        function dropObject() {
+            const ray = new THREE.Raycaster();
+            ray.setFromCamera(mouse, camera);
+            const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+            const point = new THREE.Vector3();
+            if (ray.ray.intersectPlane(plane, point)) {
+                if (Math.abs(point.x) > GRID_SIZE/2 || Math.abs(point.z) > GRID_SIZE/2) return;
+                const data = objectTypes[currentObjectType];
+                let mesh, acc = null;
+                if (data.type === 'singularity' || data.type === 'whitehole') {
+                    mesh = new THREE.Group();
+                    const core = new THREE.Mesh(new THREE.SphereGeometry(data.radius, 32, 32), new THREE.MeshBasicMaterial({ color: data.color }));
+                    mesh.add(core);
+                    acc = new THREE.Mesh(new THREE.TorusGeometry(data.radius * 4, 0.15, 16, 100), new THREE.MeshBasicMaterial({ color: data.type === 'whitehole' ? 0xffffff : 0x4f46e5, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending }));
+                    acc.rotation.x = Math.PI/2;
+                    mesh.add(acc);
+                } else {
+                    mesh = new THREE.Mesh(new THREE.SphereGeometry(data.radius, 32, 32), new THREE.MeshStandardMaterial({ color: data.color, emissive: data.color, emissiveIntensity: 0.5 }));
+                }
+                mesh.position.copy(point);
+                scene.add(mesh);
+                const d = point.length();
+                const v = isAnchoredOnPlacement ? new THREE.Vector3() : new THREE.Vector3(-point.z, 0, point.x).normalize().multiplyScalar(Math.sqrt(G_CONSTANT * 200 / (d + 15)));
+                objects.push({ mesh, accretionMesh: acc, type: data.type, mass: data.mass, radius: data.radius, pos: point.clone(), velocity: v, isAnchored: isAnchoredOnPlacement, accretionLevel: 0.05 });
+            }
+        }
+
+        function updateVisualRadius(obj) {
+            if (obj.type === 'singularity' || obj.type === 'whitehole') {
+                const core = obj.mesh.children[0];
+                core.geometry.dispose();
+                core.geometry = new THREE.SphereGeometry(obj.radius, 32, 32);
+                if(obj.mesh.children[1]) {
+                    obj.mesh.children[1].geometry.dispose();
+                    obj.mesh.children[1].geometry = new THREE.TorusGeometry(obj.radius * 4, 0.15, 16, 100);
+                }
+            } else {
+                obj.mesh.geometry.dispose();
+                obj.mesh.geometry = new THREE.SphereGeometry(obj.radius, 32, 32);
+            }
+        }
+
+        function createPulsarRemnant(pos, mass) {
+            const mesh = new THREE.Group();
+            const core = new THREE.Mesh(new THREE.SphereGeometry(1.2, 32, 32), new THREE.MeshBasicMaterial({ color: 0x818cf8 }));
+            mesh.add(core);
+            const beamGeo = new THREE.CylinderGeometry(1.5, 0.2, 80, 16, 1, true);
+            const beamMat = new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending });
+            const beam1 = new THREE.Mesh(beamGeo, beamMat); beam1.position.y = 40;
+            const beam2 = new THREE.Mesh(beamGeo, beamMat); beam2.position.y = -40;
+            mesh.add(beam1, beam2);
+            mesh.position.copy(pos);
+            scene.add(mesh);
+            objects.push({ mesh, type: 'singularity', mass: mass * 0.5, radius: 1.2, pos: pos.clone(), velocity: new THREE.Vector3(), isAnchored: false, isPulsar: true });
+        }
+
+        function spawnGRB(pos) {
+            const group = new THREE.Group();
+            const beamGeo = new THREE.CylinderGeometry(5, 1, 3000, 16, 1, true);
+            const beamMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+            const u = new THREE.Mesh(beamGeo, beamMat); u.position.y = 1500;
+            const d = new THREE.Mesh(beamGeo, beamMat); d.position.y = -1500;
+            group.add(u, d); group.position.copy(pos); scene.add(group);
+            grbs.push({ mesh: group, pos: pos.clone(), life: 1.0 });
+        }
+
+        function updatePhysics() {
+            if (isTimePaused) return;
+            const limit = GRID_SIZE / 2;
+            const dead = new Set();
+            activeRipples = [];
+
+            for (let i = 0; i < objects.length; i++) {
+                if (dead.has(i)) continue;
+                const a = objects[i];
+                if (hawkingEnabled && a.type === 'singularity') {
+                    const evaporateRate = HAWKING_RATE / (a.mass * 0.1);
+                    a.mass -= evaporateRate;
+                    if (a.mass < 5) { dead.add(i); continue; }
+                    a.radius = Math.pow(a.mass, 1/3) * 1.5;
+                    updateVisualRadius(a);
+                }
+
+                for (let j = i + 1; j < objects.length; j++) {
+                    if (dead.has(j)) continue;
+                    const b = objects[j];
+                    const diff = new THREE.Vector3().subVectors(b.pos, a.pos);
+                    const dist = diff.length();
+                    const threshold = (a.radius + b.radius) * 1.1;
+
+                    if (dist < threshold) {
+                        if (a.type === 'whitehole' || b.type === 'whitehole') {
+                            const wh = a.type === 'whitehole' ? a : b;
+                            const other = a.type === 'whitehole' ? b : a;
+                            const otherIdx = a.type === 'whitehole' ? j : i;
+                            
+                            if (other.type === 'matter') {
+                                dead.add(otherIdx); if (otherIdx === i) break; continue;
+                            } else if (other.type === 'singularity') {
+                                spawnGRB(wh.pos); dead.add(i); dead.add(j); break;
+                            }
+                        }
+                        
+                        if (a.type === 'singularity' && b.type === 'singularity') {
+                            a.mass += b.mass; a.radius = Math.pow(a.mass, 1/3) * 1.5;
+                            updateVisualRadius(a);
+                            spawnGRB(a.pos); dead.add(j); break;
+                        } else if (a.type === 'singularity' || b.type === 'singularity') {
+                            const eater = a.type === 'singularity' ? a : b;
+                            const eatenIdx = a.type === 'singularity' ? j : i;
+                            eater.mass += objects[eatenIdx].mass * 0.8;
+                            eater.accretionLevel = Math.min(0.9, (eater.accretionLevel || 0) + 0.3);
+                            dead.add(eatenIdx); if(eatenIdx === i) break; continue;
+                        } else {
+                            const bigger = a.mass >= b.mass ? a : b;
+                            const smallerIdx = a.mass >= b.mass ? j : i;
+                            bigger.mass += objects[smallerIdx].mass;
+                            bigger.radius = Math.pow(bigger.mass, 1/3) * 0.8;
+                            updateVisualRadius(bigger);
+                            if(bigger.mass > STAR_SUPERNOVA_LIMIT) {
+                                spawnSupernova(bigger.pos, bigger.mass);
+                                dead.add(i === smallerIdx ? j : i); dead.add(smallerIdx);
+                                break;
+                            }
+                            dead.add(smallerIdx); if(smallerIdx === i) break; continue;
+                        }
+                    }
+
+                    if (a.type === 'singularity' && b.type === 'singularity' && dist < 120) {
+                        activeRipples.push({ barycenter: new THREE.Vector3().lerpVectors(a.pos, b.pos, 0.5), dist, intensity: (20 / (dist + 5)) * 1.5 });
+                    }
+
+                    let force = (G_CONSTANT * a.mass * b.mass) / (dist * dist + SOFTENING);
+                    
+                    // Repulsive mechanics for white holes: They push everything away.
+                    if (a.type === 'whitehole' || b.type === 'whitehole') {
+                        force *= -2.5; // Stronger repulsive force for active "pushing"
+                    }
+
+                    if (!a.isAnchored) a.velocity.add(diff.clone().normalize().multiplyScalar(force / a.mass));
+                    if (!b.isAnchored) b.velocity.add(diff.clone().normalize().multiplyScalar(-force / b.mass));
+                }
+            }
+
+            if (dead.size > 0) {
+                objects = objects.filter((o, idx) => { if (dead.has(idx)) { scene.remove(o.mesh); return false; } return true; });
+            }
+
+            for (let i = 0; i < objects.length; i++) {
+                const o = objects[i];
+                let vaporized = false;
+                for (const g of grbs) {
+                    if (Math.sqrt(Math.pow(o.pos.x - g.pos.x, 2) + Math.pow(o.pos.z - g.pos.z, 2)) < 15) {
+                        scene.remove(o.mesh); objects.splice(i, 1); i--; vaporized = true; break;
+                    }
+                }
+                if (vaporized) continue;
+                if (!o.isAnchored) {
+                    o.pos.add(o.velocity);
+                    if (Math.abs(o.pos.x) > limit) { o.velocity.x *= -BOUNCE_DAMPING; o.pos.x = Math.sign(o.pos.x) * limit; }
+                    if (Math.abs(o.pos.z) > limit) { o.velocity.z *= -BOUNCE_DAMPING; o.pos.z = Math.sign(o.pos.z) * limit; }
+                }
+                o.mesh.position.x = o.pos.x; o.mesh.position.z = o.pos.z;
+                if(o.isPulsar) { o.mesh.rotation.y += 0.4; o.mesh.rotation.x += 0.05; }
+                if (o.accretionMesh) {
+                    o.accretionLevel = Math.max(0.05, o.accretionLevel - (o.type === 'whitehole' ? 0 : 0.002));
+                    o.accretionMesh.material.opacity = o.type === 'whitehole' ? 0.4 : o.accretionLevel;
+                    o.accretionMesh.rotation.z += (o.type === 'whitehole' ? -0.15 : 0.06); // Outward flow rotation
+                    o.accretionMesh.scale.setScalar(1 + Math.sin(Date.now()*0.005) * 0.1);
+                }
+            }
+
+            for (let i = 0; i < supernovas.length; i++) {
+                const s = supernovas[i]; s.life -= 0.005;
+                const posArr = s.mesh.geometry.attributes.position.array;
+                for(let j=0; j<1000; j++) { posArr[j*3] += s.velocities[j*3]; posArr[j*3+1] += s.velocities[j*3+1]; posArr[j*3+2] += s.velocities[j*3+2]; }
+                s.mesh.geometry.attributes.position.needsUpdate = true;
+                s.mesh.material.opacity = s.life;
+                if(s.life <= 0) {
+                    if(s.mass > 250) {
+                        const data = objectTypes.blackhole;
+                        const mesh = new THREE.Group();
+                        mesh.add(new THREE.Mesh(new THREE.SphereGeometry(data.radius,32,32), new THREE.MeshBasicMaterial({color:0x000000})));
+                        const acc = new THREE.Mesh(new THREE.TorusGeometry(data.radius*4,0.15,16,100), new THREE.MeshBasicMaterial({color:0x4f46e5,transparent:true,opacity:0.2}));
+                        acc.rotation.x = Math.PI/2; mesh.add(acc); mesh.position.copy(s.pos); scene.add(mesh);
+                        objects.push({ mesh, accretionMesh: acc, type: 'singularity', mass: s.mass*0.6, radius: data.radius, pos: s.pos.clone(), velocity: new THREE.Vector3(), isAnchored: false });
+                    } else { createPulsarRemnant(s.pos, s.mass); }
+                    scene.remove(s.mesh); supernovas.splice(i, 1); i--;
+                }
+            }
+
+            for (let i = 0; i < grbs.length; i++) {
+                const g = grbs[i]; g.life -= 0.015;
+                g.mesh.scale.set(g.life, 1, g.life);
+                g.mesh.children.forEach(c => c.material.opacity = g.life);
+                if (g.life <= 0) { scene.remove(g.mesh); grbs.splice(i, 1); i--; }
+            }
+        }
+
+        function updateFabric() {
+            const pos = grid.geometry.attributes.position.array;
+            const time = isTimePaused ? 0 : Date.now() * 0.015;
+            for (let i = 0; i < pos.length; i += 3) {
+                const vx = originalVertices[i], vz = originalVertices[i + 2];
+                let y = 0;
+                for (const o of objects) {
+                    const d = Math.sqrt(Math.pow(vx - o.pos.x, 2) + Math.pow(vz - o.pos.z, 2));
+                    const weight = o.type === 'whitehole' ? -1.0 : 1.0; // Invert gravity for white holes
+                    y -= (o.mass * 2.8 * weight) / (d / 4.5 + 7);
+                }
+                for (const ripple of activeRipples) {
+                    const d = Math.sqrt(Math.pow(vx - ripple.barycenter.x, 2) + Math.pow(vz - ripple.barycenter.z, 2));
+                    const freq = 1.0 + (50 / (ripple.dist + 10));
+                    y += Math.sin((d / 12) - (time * freq)) * (ripple.intensity * Math.exp(-d / 80));
+                }
+                pos[i + 1] = y;
+            }
+            grid.geometry.attributes.position.needsUpdate = true;
+            objects.forEach(o => {
+                let ly = 0;
+                objects.forEach(other => { if(o === other) return; const d = o.pos.distanceTo(other.pos); const weight = other.type === 'whitehole' ? -1.0 : 1.0; ly -= (other.mass * 2.8 * weight) / (d / 4.5 + 7); });
+                for (const r of activeRipples) {
+                    const d = o.pos.distanceTo(r.barycenter);
+                    const freq = 1.0 + (50 / (r.dist + 10));
+                    ly += Math.sin((d / 12) - (time * freq)) * (r.intensity * Math.exp(-d / 80));
+                }
+                // Vertical position adjusted for peak or pit
+                o.mesh.position.y = ly - (o.radius * (o.type === 'whitehole' ? -0.8 : 0.4));
+            });
+        }
+
+        function onResize() { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const x = rad * Math.sin(phi * Math.PI / 180) * Math.cos(theta * Math.PI / 180);
+            const y = rad * Math.cos(phi * Math.PI / 180);
+            const z = rad * Math.sin(phi * Math.PI / 180) * Math.sin(theta * Math.PI / 180);
+            camera.position.set(x, y, z); camera.lookAt(0, -60, 0);
+            updatePhysics(); updateFabric(); renderer.render(scene, camera);
+        }
+        init();
+    </script>
+</body>
+</html>
